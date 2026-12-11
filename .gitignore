@@ -1,0 +1,20 @@
+*.duckdb
+*.db
+__pycache__/
+.venv/
+*.py[cod]
+
+
+# Private project documentation
+/README_STUDY.md
+
+# Generated pipeline state
+/logs/
+/dbt/target/
+/dbt/logs/
+/dbt/dbt_packages/
+/dbt/.user.yml
+.pytest_cache/
+*.duckdb.wal
+
+*.pipeline.lock

@@ -1,0 +1,8 @@
+canada_fx:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('FX_DUCKDB_PATH') }}"
+      schema: analytics_build
+      threads: 1

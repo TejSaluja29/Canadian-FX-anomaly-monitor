@@ -1,0 +1,16 @@
+{
+  "name": "Canada FX Signal",
+  "dataColors": [
+    "#1D4E89",
+    "#D1495B",
+    "#00A6A6",
+    "#F4A261",
+    "#6C63A8",
+    "#5A8F7B",
+    "#E9C46A",
+    "#7A8793"
+  ],
+  "background": "#F3F6FA",
+  "foreground": "#17324D",
+  "tableAccent": "#00A6A6"
+}

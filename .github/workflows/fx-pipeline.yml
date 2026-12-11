@@ -1,0 +1,76 @@
+name: FX pipeline
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 19 * * *'
+      timezone: America/Toronto
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: fx-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-and-refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TZ: America/Toronto
+      DBT_SEND_ANONYMOUS_USAGE_STATS: 'false'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run Python and integration tests
+        run: python -m pytest -q
+
+      # Only trusted default-branch runs may restore or publish the live snapshot.
+      - name: Restore previous successful warehouse
+        if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python -m src.github_snapshot
+
+      - name: Ingest, build, test and publish
+        id: pipeline
+        if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+        run: python -m src.pipeline
+
+      - name: Upload run diagnostics
+        if: always() && (steps.pipeline.outcome == 'success' || steps.pipeline.outcome == 'failure')
+        uses: actions/upload-artifact@v6
+        with:
+          name: fx-run-diagnostics
+          path: logs/
+          retention-days: 30
+          if-no-files-found: warn
+          overwrite: true
+
+      - name: Save updated warehouse
+        if: success() && steps.pipeline.outcome == 'success'
+        uses: actions/upload-artifact@v6
+        with:
+          name: fx-warehouse
+          path: data/canada_fx.duckdb
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+

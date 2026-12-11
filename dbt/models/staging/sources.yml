@@ -1,0 +1,19 @@
+version: 2
+sources:
+  - name: warehouse
+    schema: main
+    tables:
+      - name: raw_observation
+        description: Latest Bank of Canada source value per series and observation date.
+        columns:
+          - name: series_id
+            data_tests: [not_null]
+          - name: observation_date
+            data_tests: [not_null]
+          - name: source_value
+            data_tests: [not_null]
+      - name: dim_series
+        description: Source series metadata populated by Python ingestion.
+        columns:
+          - name: series_id
+            data_tests: [not_null, unique]

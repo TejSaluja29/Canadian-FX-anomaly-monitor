@@ -1,0 +1,33 @@
+version: 2
+models:
+  - name: stg_observations
+    description: Source observations at series/date grain, with source values kept unchanged.
+  - name: int_daily_returns
+    description: Arithmetic changes versus the previous observation within each series.
+  - name: int_rolling_returns
+    description: Mean, sample standard deviation and count over the previous 30 rows, excluding today.
+  - name: dim_date
+    description: One row per observed date, across both series.
+    columns:
+      - name: observation_date
+        data_tests: [not_null, unique]
+  - name: fact_fx_daily
+    description: Candidate analytical fact, published only after successful dbt build.
+    columns:
+      - name: series_id
+        data_tests: [not_null]
+      - name: observation_date
+        data_tests: [not_null]
+      - name: source_value
+        description: Original series value in its declared unit.
+        data_tests: [not_null]
+      - name: daily_change
+        description: Current minus previous observed value in source units.
+      - name: percent_change
+        description: Arithmetic return in percent units; 0.5 means 0.5 percent.
+      - name: rolling_mean_30
+        description: Mean of preceding returns, excluding the current observation.
+      - name: rolling_stddev_30
+        description: Sample standard deviation of preceding returns in percent units.
+      - name: anomaly_flag
+        description: Strict three-SD deviation from preceding 30 observed returns; NULL during warm-up.
