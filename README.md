@@ -38,6 +38,18 @@ Open [FX - Dashboard.pbix](powerbi/FX%20-%20Dashboard.pbix) in Power BI Desktop.
 | Historical Patterns | Return distributions, monthly averages, annual volatility and flag counts. |
 | Policy Rate Context | Overnight target history and absolute FX moves at different target levels. |
 
+### FX Overview
+![FX Overview](docs/screenshots/fx-overview.png)
+
+### Daily Move Review
+![Daily Move Review](docs/screenshots/daily-move-review.png)
+
+### Historical Patterns
+![Historical Patterns](docs/screenshots/historical-patterns.png)
+
+### Policy Rate Context
+![Policy Rate Context](docs/screenshots/policy-rate-context.png)
+
 ## Data and methodology
 
 The public [Bank of Canada Valet API](https://www.bankofcanada.ca/valet/docs/) supplies:
@@ -99,16 +111,6 @@ For SQL plan analysis, run:
 ```powershell
 .\.venv\Scripts\python.exe -m src.explain_plans
 ```
-
-### Validation
-
-In the December 11, 2026 release check, the live pipeline published 5,058 observations and passed five raw checks and all 16 dbt data tests. All 14 original Python tests passed. After adding GitHub Actions snapshot handling, the expanded 20-test suite passed locally. Two isolated replays matched every pre-refactor fact and date row; the FX screening results remained unchanged.
-
-The Power BI Desktop report was refreshed and saved on December 11, 2026. All four pages rendered successfully, and the full-range report matched the warehouse: latest USD/CAD of 1.4378 (December 10), 2,449 evaluated FX days and 30 flagged days.
-
-### Refresh Power BI
-
-Use the local pipeline to refresh the local database, or download the `fx-warehouse` artifact from a successful GitHub Actions run and extract `canada_fx.duckdb` into the local `data/` folder (close any database connections first). Set Python scripting to an environment with DuckDB and pandas. In Transform data, update the existing Python source path to the local `data/canada_fx.duckdb`; `powerbi/query.py` contains the equivalent query. Apply and refresh after a successful pipeline run. GitHub Actions refreshes the downloadable warehouse, not the PBIX on your computer.
 
 ## Scope
 
