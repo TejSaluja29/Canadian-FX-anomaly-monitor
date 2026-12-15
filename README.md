@@ -87,7 +87,6 @@ Open the [live workbench](https://canadian-fx-intelligence.streamlit.app/) in yo
 | Market briefing | Explain currency moves and their business impact using validated FX data, selected exposures and economic context. Gemini generates the narrative. |
 | AI Analyst | Have a natural conversation, ask follow-up questions using recent session context, and research bounded warehouse evidence and optional hypothetical exposures. |
 
-<!--
 ### Exposure book
 ![Exposure book](docs/screenshots/exposure-book.png)
 
@@ -96,7 +95,6 @@ Open the [live workbench](https://canadian-fx-intelligence.streamlit.app/) in yo
 
 ### AI Analyst
 ![AI Analyst](docs/screenshots/ai-analyst.png)
--->
 
 Numerical calculations run in Python using Decimal arithmetic and published DuckDB facts. The AI Analyst uses a hybrid research service: high-confidence rate, return, indicator and exposure requests receive directly verified warehouse answers without an API call; open-ended interpretations and conversation use Gemini with question-specific evidence. Gemini receives selected evidence, not database credentials or SQL execution access. Financial analysis must cite known evidence identifiers, constrained by the structured response schema. Validated reference tokens are replaced by Python with warehouse figures; independently typed digits are rejected except for known bond maturity labels. Invalid responses and transient connection/service failures have bounded recovery attempts, and the briefing retains a deterministic fallback. The interface labels warehouse-calculated responses separately from Gemini responses. Citation validation is not a guarantee of semantic accuracy. The analyst retains up to six recent conversation turns as context, treats current evidence as authoritative, and excludes previous exposure-bearing turns when exposure sharing is disabled.
 
