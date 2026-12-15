@@ -18,3 +18,9 @@ __pycache__/
 *.duckdb.wal
 
 *.pipeline.lock
+
+# Local secrets (never commit API keys)
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml

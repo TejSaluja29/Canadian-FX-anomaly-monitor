@@ -64,12 +64,14 @@ def test_repeat_load_updates_value_without_duplicates(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ingest, "fetch_series", fetch)
     db = tmp_path / "repeat.duckdb"
-    assert pipeline.load_raw(db, day, day)["received_rows"] == 2
+    assert pipeline.load_raw(db, day, day)["received_rows"] == len(ingest.SERIES)
     rate[0] = 1.42
     result = pipeline.load_raw(db, None, day)
-    assert result["requested_start"] == (day - dt.timedelta(days=7)).isoformat()
+    assert result["series_requested_starts"]["FXUSDCAD"] == (day - dt.timedelta(days=7)).isoformat()
+    assert result["series_requested_starts"]["W.BCPI"] == (day - dt.timedelta(days=120)).isoformat()
+    assert result["series_requested_starts"]["INFLATION_CPITOTAL_NSA_YY"] == (day - dt.timedelta(days=400)).isoformat()
     with duckdb.connect(str(db), read_only=True) as con:
-        assert con.execute("SELECT count(*) FROM raw_observation").fetchone()[0] == 2
+        assert con.execute("SELECT count(*) FROM raw_observation").fetchone()[0] == len(ingest.SERIES)
         assert con.execute("SELECT source_value FROM raw_observation WHERE series_id='FXUSDCAD'").fetchone()[0] == 1.42
 
 
@@ -105,3 +107,24 @@ def test_publish_rollback_protects_both_serving_tables(tmp_path):
     with duckdb.connect(str(db), read_only=True) as con:
         assert con.execute("SELECT count(*) FROM dim_date").fetchone()[0] == 1
         assert con.execute("SELECT source_value FROM fact_fx_daily").fetchone()[0] == 1.3
+
+
+def test_late_mart_failure_rolls_back_all_publication(tmp_path):
+    db = tmp_path / 'late-failure.duckdb'
+    day = dt.date.today()
+    with duckdb.connect(str(db)) as con:
+        ingest.init_db(con)
+        con.execute("INSERT INTO dim_date VALUES (?, 2026, 1, 1, 'Monday')", [day])
+        con.execute("INSERT INTO fact_fx_daily VALUES ('FXUSDCAD', ?, 1.3, NULL, NULL, NULL, NULL, NULL)", [day])
+        con.execute('CREATE TABLE main.fact_market_observation AS SELECT 1 AS marker')
+        con.execute('CREATE SCHEMA analytics_build')
+        con.execute('CREATE TABLE analytics_build.dim_date AS SELECT * FROM main.dim_date')
+        con.execute('CREATE TABLE analytics_build.fact_fx_daily AS SELECT * FROM main.fact_fx_daily')
+        con.execute('UPDATE analytics_build.fact_fx_daily SET source_value=1.4')
+        con.execute('CREATE TABLE analytics_build.fact_market_observation AS SELECT 2 AS marker')
+        # Missing risk mart fails after legacy and market replacements.
+    with pytest.raises(duckdb.Error):
+        pipeline.publish(db)
+    with duckdb.connect(str(db), read_only=True) as con:
+        assert con.execute('SELECT source_value FROM main.fact_fx_daily').fetchone()[0] == 1.3
+        assert con.execute('SELECT marker FROM main.fact_market_observation').fetchone()[0] == 1

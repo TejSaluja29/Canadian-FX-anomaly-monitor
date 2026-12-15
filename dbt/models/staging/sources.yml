@@ -17,3 +17,8 @@ sources:
         columns:
           - name: series_id
             data_tests: [not_null, unique]
+      - name: series_rules
+        description: Ingestion contracts and categories for approved source series.
+        columns:
+          - name: series_id
+            data_tests: [not_null, unique]

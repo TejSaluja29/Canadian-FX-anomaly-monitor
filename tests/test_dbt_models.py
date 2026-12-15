@@ -20,6 +20,8 @@ def test_dbt_models_against_independent_returns(tmp_path, monkeypatch):
         "FXUSDCAD": list(zip(days, prices)),
         "V39079": list(zip(days, [2.5] * len(days))),
     }
+    for sid in ingest.SERIES:
+        data.setdefault(sid, list(zip(days, [2.5] * len(days))))
     monkeypatch.setattr(ingest, "fetch_series", lambda sid, start, end:
                         [(sid, d, p) for d, p in data[sid] if start <= d <= end])
     db = tmp_path / "synthetic.duckdb"
@@ -28,9 +30,13 @@ def test_dbt_models_against_independent_returns(tmp_path, monkeypatch):
     assert result["published_rows"] == {"FXUSDCAD": 45, "V39079": 45}
     with duckdb.connect(str(db)) as con:
         published = con.execute("SELECT * FROM main.fact_fx_daily ORDER BY series_id, observation_date").df()
+        assert con.execute("SELECT count(*) FROM main.fact_market_observation").fetchone()[0] == 45 * len(ingest.SERIES)
+        assert con.execute("SELECT count(*) FROM main.fact_currency_risk").fetchone()[0] == 45 * 6
+        assert con.execute("SELECT count(*) FROM main.fact_economic_context").fetchone()[0] == 45
+        assert con.execute("SELECT count(*) FROM main.fact_market_observation WHERE category='inflation' AND period_return_pct IS NOT NULL").fetchone()[0] == 0
         # Run the original pre-dbt SQL only on this disposable test database.
         con.execute((Path(__file__).resolve().parents[1] / "sql" / "transform.sql").read_text(encoding="utf-8"))
-        original = con.execute("SELECT * FROM main.fact_fx_daily ORDER BY series_id, observation_date").df()
+        original = con.execute("SELECT * FROM main.fact_fx_daily WHERE series_id IN ('FXUSDCAD', 'V39079') ORDER BY series_id, observation_date").df()
         pd.testing.assert_frame_equal(published, original, check_exact=False, rtol=1e-10, atol=1e-12)
         facts = con.execute("SELECT * FROM fact_fx_daily WHERE series_id='FXUSDCAD' ORDER BY observation_date").df()
         policy = con.execute("SELECT anomaly_flag FROM fact_fx_daily WHERE series_id='V39079' ORDER BY observation_date").df()

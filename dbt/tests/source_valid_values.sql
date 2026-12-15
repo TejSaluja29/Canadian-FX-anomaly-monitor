@@ -1,5 +1,5 @@
-SELECT series_id, observation_date
-FROM {{ ref('stg_observations') }}
-WHERE series_id NOT IN ('FXUSDCAD', 'V39079')
-   OR NOT isfinite(source_value)
-   OR (series_id = 'FXUSDCAD' AND source_value <= 0)
+SELECT o.series_id, o.observation_date
+FROM {{ ref('stg_observations') }} o
+LEFT JOIN {{ source('warehouse', 'series_rules') }} r USING (series_id)
+WHERE r.series_id IS NULL OR NOT isfinite(o.source_value)
+   OR (r.positive AND o.source_value <= 0)

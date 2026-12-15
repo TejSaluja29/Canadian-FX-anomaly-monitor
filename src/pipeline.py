@@ -31,7 +31,7 @@ def validate_records(records, start: dt.date, end: dt.date) -> None:
         key = (sid, day)
         if sid not in ingest.SERIES or not start <= day <= end:
             raise ValueError(f"Unexpected series/date: {key}")
-        if value is None or not math.isfinite(value) or (sid == "FXUSDCAD" and value <= 0):
+        if value is None or not math.isfinite(value) or (ingest.SERIES[sid].positive and value <= 0):
             raise ValueError(f"Invalid source value: {key}")
         if key in seen:
             raise ValueError(f"Duplicate source key in batch: {key}")
@@ -43,12 +43,31 @@ def load_raw(db_path: Path, start: dt.date | None, end: dt.date) -> dict:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db_path)) as con:
         ingest.init_db(con)
-        prior = con.execute("SELECT max(observation_date) FROM raw_observation").fetchone()[0]
-    begin = start if start is not None else prior - dt.timedelta(days=7) if prior else ingest.INITIAL_START
+        prior = dict(con.execute("SELECT series_id, max(observation_date) FROM raw_observation GROUP BY 1").fetchall())
+    starts = {}
+    for sid, spec in ingest.SERIES.items():
+        floor = ingest.INITIAL_START.replace(day=1) if spec.frequency == "Monthly" else ingest.INITIAL_START
+        starts[sid] = start if start is not None else (
+            max(floor, prior[sid] - dt.timedelta(days=spec.overlap_days)) if sid in prior else floor)
+    begin = min(starts.values())
     if begin > end:
         raise ValueError("start-date must be on or before end-date")
-    records = [row for sid in ingest.SERIES for row in ingest.fetch_series(sid, begin, end)]
-    validate_records(records, begin, end)
+    records = []
+    for sid, series_start in starts.items():
+        if series_start > end:
+            raise ValueError(f"start-date is after end-date for {sid}")
+        batch = ingest.fetch_series(sid, series_start, end)
+        if any(row[0] != sid for row in batch):
+            raise ValueError(f"Unexpected series returned for {sid}")
+        validate_records(batch, series_start, end)
+        if start is None and sid not in prior:
+            # Initial history must reach the expected starting period, not just
+            # contain a recent observation. Explicit partial backfills are exempt.
+            spec = ingest.SERIES[sid]
+            tolerance = {"Monthly": 31, "Weekly": 14}.get(spec.frequency, 7)
+            if not batch or min(row[1] for row in batch) > series_start + dt.timedelta(days=tolerance):
+                raise ValueError(f"Incomplete initial historical coverage for {sid}")
+        records.extend(batch)
     with duckdb.connect(str(db_path)) as con:
         con.execute("BEGIN TRANSACTION")
         try:
@@ -67,6 +86,7 @@ def load_raw(db_path: Path, start: dt.date | None, end: dt.date) -> dict:
             con.execute("ROLLBACK")
             raise
     return {"requested_start": begin.isoformat(), "requested_end": end.isoformat(),
+            "series_requested_starts": {sid: day.isoformat() for sid, day in starts.items()},
             "received_rows": len(records), "series_rows": counts,
             "raw_quality_checks_passed": len(checks)}
 
@@ -122,12 +142,15 @@ def publish(db_path: Path) -> dict:
                          SELECT series_id, observation_date, source_value, daily_change, percent_change,
                                 rolling_mean_30, rolling_stddev_30, anomaly_flag
                          FROM analytics_build.fact_fx_daily""")
+            for table in ("fact_market_observation", "fact_currency_risk", "fact_economic_context"):
+                con.execute(f"CREATE OR REPLACE TABLE main.{table} AS SELECT * FROM analytics_build.{table}")
             counts = dict(con.execute("SELECT series_id, count(*) FROM main.fact_fx_daily GROUP BY 1").fetchall())
+            market_counts = dict(con.execute("SELECT series_id, count(*) FROM main.fact_market_observation GROUP BY 1").fetchall())
             con.execute("COMMIT")
         except Exception:
             con.execute("ROLLBACK")
             raise
-    return {"published_rows": counts}
+    return {"published_rows": counts, "market_published_rows": market_counts}
 
 
 def run_pipeline(db_path: Path, log_dir: Path, start: dt.date | None, end: dt.date) -> dict:

@@ -16,6 +16,14 @@ CREATE TABLE IF NOT EXISTS raw_observation (
     PRIMARY KEY (series_id, observation_date)
 );
 
+CREATE TABLE IF NOT EXISTS series_rules (
+    series_id VARCHAR PRIMARY KEY,
+    category VARCHAR NOT NULL,
+    max_age_days INTEGER NOT NULL,
+    overlap_days INTEGER NOT NULL,
+    positive BOOLEAN NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS dim_date (
     observation_date DATE PRIMARY KEY,
     calendar_year INTEGER NOT NULL,

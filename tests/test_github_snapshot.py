@@ -81,3 +81,29 @@ def test_download_validates_before_publishing(monkeypatch, tmp_path, consistent)
         with pytest.raises(RuntimeError, match="inconsistent"):
             snapshots.restore_snapshot("owner/repo", "main", dest)
         assert not dest.exists()
+
+
+@pytest.mark.parametrize("consistent", [True, False])
+def test_expanded_snapshot_preserves_legacy_contract(monkeypatch, tmp_path, consistent):
+    monkeypatch.setattr(snapshots, "find_snapshot", lambda *args: 42)
+    def fake_download(command, **kwargs):
+        directory = Path(command[command.index("--dir") + 1])
+        with duckdb.connect(str(directory / snapshots.FILENAME)) as con:
+            con.execute("CREATE TABLE raw_observation AS SELECT * FROM (VALUES ('FXUSDCAD'),('V39079'),('FXEURCAD')) t(series_id)")
+            con.execute("CREATE TABLE fact_fx_daily AS SELECT * FROM raw_observation WHERE series_id IN ('FXUSDCAD','V39079')")
+            con.execute("CREATE TABLE fact_market_observation AS SELECT *, CASE WHEN series_id LIKE 'FX%' THEN 'fx' ELSE 'policy_rate' END category FROM raw_observation")
+            con.execute("CREATE TABLE fact_currency_risk AS SELECT * FROM fact_market_observation WHERE category='fx'")
+            con.execute("CREATE TABLE fact_economic_context AS SELECT * FROM fact_fx_daily WHERE series_id='FXUSDCAD'")
+            con.execute("CREATE TABLE dim_date AS SELECT 1 AS id")
+            con.execute("CREATE TABLE dim_series AS SELECT 1 AS id")
+            if not consistent:
+                con.execute("DELETE FROM fact_currency_risk")
+    monkeypatch.setattr(snapshots.subprocess, "run", fake_download)
+    dest = tmp_path / snapshots.FILENAME
+    if consistent:
+        assert snapshots.restore_snapshot('owner/repo', 'main', dest) == 42
+        assert dest.is_file()
+    else:
+        with pytest.raises(RuntimeError, match='inconsistent'):
+            snapshots.restore_snapshot('owner/repo', 'main', dest)
+        assert not dest.exists()

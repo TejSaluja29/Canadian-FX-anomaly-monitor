@@ -68,9 +68,20 @@ def restore_snapshot(repository: str, branch: str, destination: Path,
         # an API, download, or validation error.
         with duckdb.connect(str(candidate), read_only=True) as connection:
             raw = connection.execute("SELECT count(*) FROM main.raw_observation").fetchone()[0]
-            facts = connection.execute("SELECT count(*) FROM main.fact_fx_daily").fetchone()[0]
+            expanded = connection.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema='main' AND table_name='fact_market_observation'").fetchone()[0]
+            fact_table = "fact_market_observation" if expanded else "fact_fx_daily"
+            facts = connection.execute(f"SELECT count(*) FROM main.{fact_table}").fetchone()[0]
             if raw == 0 or raw != facts:
                 raise RuntimeError(f"Snapshot from run {run_id} has inconsistent serving rows")
+            if expanded:
+                legacy_raw = connection.execute("SELECT count(*) FROM main.raw_observation WHERE series_id IN ('FXUSDCAD','V39079')").fetchone()[0]
+                legacy_facts = connection.execute("SELECT count(*) FROM main.fact_fx_daily").fetchone()[0]
+                fx_raw = connection.execute("SELECT count(*) FROM main.fact_market_observation WHERE category='fx'").fetchone()[0]
+                fx_risk = connection.execute("SELECT count(*) FROM main.fact_currency_risk").fetchone()[0]
+                context = connection.execute("SELECT count(*) FROM main.fact_economic_context").fetchone()[0]
+                usd = connection.execute("SELECT count(*) FROM main.fact_fx_daily WHERE series_id='FXUSDCAD'").fetchone()[0]
+                if legacy_raw == 0 or legacy_raw != legacy_facts or fx_raw != fx_risk or context != usd:
+                    raise RuntimeError(f"Snapshot from run {run_id} has inconsistent analytical serving rows")
             connection.execute("SELECT count(*) FROM main.dim_date").fetchone()
             connection.execute("SELECT count(*) FROM main.dim_series").fetchone()
         candidate.replace(destination)

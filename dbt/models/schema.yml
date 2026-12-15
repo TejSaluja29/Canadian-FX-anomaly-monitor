@@ -31,3 +31,22 @@ models:
         description: Sample standard deviation of preceding returns in percent units.
       - name: anomaly_flag
         description: Strict three-SD deviation from preceding 30 observed returns; NULL during warm-up.
+  - name: fact_market_observation
+    description: Expanded native-frequency market facts with category, units and type-appropriate changes.
+    columns:
+      - name: series_id
+        data_tests: [not_null]
+      - name: observation_date
+        data_tests: [not_null]
+      - name: source_value
+        data_tests: [not_null]
+  - name: fact_currency_risk
+    description: Daily FX performance and statistical risk per currency, excluding non-FX indicators.
+    columns:
+      - name: observation_date
+        data_tests: [not_null]
+  - name: fact_economic_context
+    description: USD/CAD observation dates with same-date daily indicators and yield curve spread.
+    columns:
+      - name: observation_date
+        data_tests: [not_null, unique]
