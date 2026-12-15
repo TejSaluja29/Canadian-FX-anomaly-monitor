@@ -253,13 +253,14 @@ def exposure_page():
             st.subheader("Scenario contribution")
             contrib = pd.DataFrame([{"Currency": c, "Impact (CAD)": float(v)} for c, v in book.contributions().items()])
             if not contrib.empty:
-                chart = (alt.Chart(contrib).mark_bar(cornerRadius=2).encode(
+                chart_height = max(180, 36 * len(contrib) + 60)
+                chart = (alt.Chart(contrib).mark_bar(cornerRadius=2, size=22).encode(
                     x=alt.X("Impact (CAD):Q", title="CAD", axis=alt.Axis(format=",.0f")),
                     y=alt.Y("Currency:N", sort=None, title=None),
                     color=alt.condition(alt.datum["Impact (CAD)"] < 0, alt.value("#cc6774"), alt.value("#298a73")),
                     tooltip=["Currency", alt.Tooltip("Impact (CAD):Q", format=",.2f")]
-                ).properties(height=max(75, 35*len(contrib))).configure_view(strokeWidth=0))
-                st.altair_chart(chart, width="stretch")
+                ).properties(height=chart_height).configure_view(strokeWidth=0))
+                st.altair_chart(chart, width="stretch", height=chart_height)
         with st.expander("Calculation assumptions"):
             st.write("Indicative CAD translation only. Budget rates and shocks are user inputs. Excludes fees, hedging, settlement dates and contracted rates. Positive variance means improved net cash flow.")
 
