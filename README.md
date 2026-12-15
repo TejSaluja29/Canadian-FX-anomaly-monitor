@@ -4,32 +4,55 @@ A Canadian FX market intelligence project that tracks exchange rates, identifies
 
 The project combines Python, DuckDB, dbt, SQL, automated tests, GitHub Actions, Power BI, Streamlit and the Gemini API.
 
+[Live Streamlit app](https://canadian-fx-intelligence.streamlit.app/) | [Pipeline runs](https://github.com/TejSaluja29/Canadian-FX-anomaly-monitor/actions/workflows/fx-pipeline.yml)
+
+## Project highlights
+
+| Metric | Verified result |
+| --- | ---: |
+| Market observations in the Phase 1 validation snapshot | 28,769 across 14 data series |
+| FX observations across six currency pairs | 14,886 rows, including 14,700 eligible screenings |
+| Unusual FX moves flagged | 201 |
+| Final hybrid analyst strict regression accuracy | 74/75 (98.7%) |
+| Evidence grounding across applicable regression requests | 54/55 (98.2%) |
+| Regression responses completed without a Gemini request | 60/75 (80%) |
+
+The AI results measure the combined warehouse and Gemini service, not Gemini alone. The initial unseen holdout achieved 19/25 (76%) before subsequent fixes. See the [hybrid analyst evaluation](#hybrid-analyst-evaluation-december-15-2026) for details and limitations.
+
 ## Architecture
 
 ```text
-Bank of Canada Valet API
-          |
-          v
-Python ingestion (incremental upserts + source checks)
-          |
-          v
-DuckDB raw observations
-          |
-          v
-dbt staging -> intermediate -> candidate fact/dimension models
-          |
-          v
-dbt tests -> transactional publication to stable serving tables
-          |
-          v
-+------------------------------+
-   |                              |
-Power BI Desktop           Streamlit workbench
-                          |
-                    Calculated evidence -> Gemini commentary
+GitHub Actions (daily schedule, push or manual run)
+  |
+  +-- Restore previous successful warehouse artifact
+  |
+  +-- Bank of Canada Valet API
+        |
+        v
+      Python ingestion (incremental upserts + source checks)
+        |
+        v
+      DuckDB raw observations
+        |
+        v
+      dbt staging -> intermediate -> candidate fact/dimension models
+        |
+        v
+      dbt tests -> transactional publication to stable serving tables
+        |
+        v
+      GitHub Actions artifact (fx-warehouse)
+        |
+        +-- Manual download -> Power BI Desktop
+        |
+        +-- Automatic artifact sync -> Streamlit Community Cloud
+                                       |
+                                       +-- Exposure and scenario calculations
+                                       +-- Verified warehouse answers
+                                       +-- Selected evidence -> Gemini commentary
 ```
 
-The pipeline retains the previous published fact and date tables if a candidate build or test fails. Each run writes a persistent execution summary and dbt artifacts.
+The same pipeline also runs locally for Power BI refreshes. The pipeline retains the previous published fact and date tables if a candidate build or test fails. Each run writes an execution summary and dbt artifacts. Only successful, validated warehouse snapshots are published for Streamlit.
 
 ## Dashboard
 
@@ -56,11 +79,24 @@ Open [FX - Dashboard.pbix](powerbi/FX%20-%20Dashboard.pbix) in Power BI Desktop.
 
 ## Streamlit workbench
 
+Open the [live workbench](https://canadian-fx-intelligence.streamlit.app/) in your browser. No local installation is needed to explore the hosted app.
+
 | Page | Purpose |
 | --- | --- |
 | Exposure book | Enter hypothetical payables and receivables, compare CAD values with budget or historical rates, apply independent currency shocks, and export a CSV. |
 | Market briefing | Explain currency moves and their business impact using validated FX data, selected exposures and economic context. Gemini generates the narrative. |
 | AI Analyst | Have a natural conversation, ask follow-up questions using recent session context, and research bounded warehouse evidence and optional hypothetical exposures. |
+
+<!--
+### Exposure book
+![Exposure book](docs/screenshots/exposure-book.png)
+
+### Market briefing
+![Market briefing](docs/screenshots/market-briefing.png)
+
+### AI Analyst
+![AI Analyst](docs/screenshots/ai-analyst.png)
+-->
 
 Numerical calculations run in Python using Decimal arithmetic and published DuckDB facts. The AI Analyst uses a hybrid research service: high-confidence rate, return, indicator and exposure requests receive directly verified warehouse answers without an API call; open-ended interpretations and conversation use Gemini with question-specific evidence. Gemini receives selected evidence, not database credentials or SQL execution access. Financial analysis must cite known evidence identifiers, constrained by the structured response schema. Validated reference tokens are replaced by Python with warehouse figures; independently typed digits are rejected except for known bond maturity labels. Invalid responses and transient connection/service failures have bounded recovery attempts, and the briefing retains a deterministic fallback. The interface labels warehouse-calculated responses separately from Gemini responses. Citation validation is not a guarantee of semantic accuracy. The analyst retains up to six recent conversation turns as context, treats current evidence as authoritative, and excludes previous exposure-bearing turns when exposure sharing is disabled.
 
@@ -160,9 +196,9 @@ In the December 11, 2026 release check, the live pipeline published 5,058 observ
 
 The Power BI Desktop report was refreshed and saved on December 11, 2026. All four pages rendered successfully, and the full-range report matched the warehouse: latest USD/CAD of 1.4378 (December 10), 2,449 evaluated FX days and 30 flagged days.
 
-In the Phase 1 expansion check, the live Valet backfill produced 28,769 observations across 14 series. All five raw checks, 27 dbt tests and 27 Python tests passed. The original 5,058 published Power BI fact rows matched exactly; the updated legacy fact contains 5,060 rows and still has 30 USD/CAD flags. The expanded currency-risk fact contains 14,886 rows and the economic-context fact contains 2,481 rows. A local incremental replay of 116 captured source records preserved every published market value (excluding ingestion timestamps), with no duplicates. Hosted execution of the expanded workflow remains to be verified.
+In the Phase 1 expansion check, the live Valet backfill produced 28,769 observations across 14 series. All five raw checks, 27 dbt tests and 27 Python tests passed. The original 5,058 published Power BI fact rows matched exactly; the updated legacy fact contains 5,060 rows and still has 30 USD/CAD flags. The expanded currency-risk fact contains 14,886 rows and the economic-context fact contains 2,481 rows. A local incremental replay of 116 captured source records preserved every published market value (excluding ingestion timestamps), with no duplicates. On December 15, 2026, [GitHub Actions run #7](https://github.com/TejSaluja29/Canadian-FX-anomaly-monitor/actions/runs/49478465658) completed successfully and published the expanded warehouse and diagnostics artifacts.
 
-The December 14 workbench validation passed all 42 Python tests, including 15 workbench tests. Live Gemini briefing and synthetic exposure research requests returned validated source identifiers. A live hosted artifact refresh and deployment have not been verified.
+The December 14 workbench validation passed all 42 Python tests, including 15 workbench tests. Live Gemini briefing and synthetic exposure research requests returned validated source identifiers. On December 15, Streamlit Community Cloud deployment and initial warehouse artifact retrieval were verified by opening the hosted workbench, which displayed December 14 Bank of Canada observations.
 
 The follow-up AI Analyst fix passed all 18 workbench tests, including numeric reference rendering, single-retry behavior, and chat history persistence. The indicator inventory returned all eight warehouse indicators in the running app; a live Gemini research query also returned verified USD/CAD figures.
 
@@ -226,7 +262,7 @@ After the v8 fixes, all 75 known questions were evaluated again as a regression 
 
 The sole failed scenario was a two-versus-ten-year bond-yield comparison: an upstream 503 was followed by two invalid fallback responses, and the unsupported numeric text was rejected rather than displayed. The 60 local answers include 52 calculated warehouse answers and eight capability checks; 14 live Gemini responses completed, and one failed. On the unchanged original 50 cases, accuracy rose from 76% to 100% (+24 percentage points), and 43/50 (86%) were resolved locally without an API request. The v8 evaluation recovered from a Windows sharing lock at 54 recorded cases and completed only missing IDs. Recorded API attempt counts exclude any unrecorded requests during interruption. The outputs and per-case reviews are preserved in Git-ignored `logs/ai-evaluation-20261215-hybrid*.json` files.
 
-Software verification: the 61-test full project suite passed for v7. The final workbench suite passed 36 of 37 tests; the remaining briefing-evidence assertion was updated to verify the intentionally narrower evidence scope and passed in its isolated rerun. All 37 final workbench tests were thereby verified across those runs without double-counting. The final changes were tested locally; hosted deployment remains unverified.
+Software verification: the 61-test full project suite passed for v7. The final workbench suite passed 36 of 37 tests; the remaining briefing-evidence assertion was updated to verify the intentionally narrower evidence scope and passed in its isolated rerun. All 37 final workbench tests were thereby verified across those runs without double-counting. The benchmark ran locally against the production research service. The hosted workbench subsequently loaded its GitHub warehouse successfully; the full AI benchmark was not repeated on Streamlit Cloud.
 
 Run both sets through the same production research service and review their results:
 
@@ -238,7 +274,7 @@ The `--suite baseline` and `--suite holdout` options run the respective sets. `-
 
 ### Automatic artifact refresh for Streamlit
 
-The hosted pipeline already produces a daily warehouse artifact. To use it automatically from Streamlit, set FX_GITHUB_REPOSITORY to your GitHub owner/repository and FX_GITHUB_TOKEN to a fine-grained token with read-only Actions access for that repository. Keep both in the ignored .env file or deployment secrets. The app checks for the latest successful, non-expired default-branch artifact on opening/reruns, with a five-minute cache. Refresh data bypasses the cache.
+The [deployed workbench](https://canadian-fx-intelligence.streamlit.app/) retrieves warehouse artifacts from the scheduled GitHub pipeline. To deploy your own instance, set `FX_GITHUB_REPOSITORY` to your GitHub owner/repository, `FX_GITHUB_TOKEN` to a fine-grained token with read-only Actions access for that repository, and `GEMINI_API_KEY` to your Gemini key in Streamlit deployment secrets. For local cloud-sync testing, use the ignored `.env` file. The app checks for the latest successful, non-expired default-branch artifact on opening/reruns, with a five-minute cache. Refresh data bypasses the cache.
 
 The optional cloud mode downloads into a separate ignored data/workbench-cloud.duckdb cache so the working Power BI database is untouched. It validates advertised artifact contents, reconciliation counts and observation dates before replacing the prior downloaded snapshot. It never forwards the GitHub token to the signed artifact storage URL. If the refresh fails, it retains the existing usable local/cloud snapshot and reports the failure. It does not run while the app is closed. The GitHub workflow continues on its own schedule. No GitHub token is needed for the local-only mode.
 
@@ -248,8 +284,8 @@ Use the local pipeline to refresh the local database, or download the `fx-wareho
 
 ## Scope
 
-A local analytical portfolio project, not a real-time trading platform or forecasting model. The exchange rate is an indicative daily average. Anomaly flags identify observations for further investigation. Policy-rate comparisons describe associations, not causal effects.
+A deployed analytical portfolio project, not a real-time trading platform or forecasting model. The exchange rate is an indicative daily average. Anomaly flags identify observations for further investigation. Policy-rate comparisons describe associations, not causal effects.
 
-The expanded warehouse, Streamlit workbench and Gemini integration are implemented locally. Optional automated artifact retrieval requires configuration. Hosted deployment, a larger independently reviewed AI evaluation, and any forecasting/ML model are future work. The local `.env` and deployment secrets must remain Git-ignored; `.env.example` documents the configuration.
+The expanded warehouse, scheduled GitHub Actions pipeline, Power BI report and deployed Streamlit workbench with Gemini integration form the completed portfolio release. A larger independently reviewed AI evaluation and any forecasting/ML model are potential future work, outside the current scope. Keep the local `.env` out of version control and credentials in deployment secrets; `.env.example` documents the configuration.
 
 Source: [Bank of Canada exchange rates](https://www.bankofcanada.ca/rates/exchange/) and [Valet API](https://www.bankofcanada.ca/valet/).
